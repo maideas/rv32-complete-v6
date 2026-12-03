@@ -163,24 +163,28 @@ public:
         d.raw = instr;
         d.type = InstrType::ILLEGAL;
         
-        d.rd = bits(instr, 11, 7);
-        d.rs1 = bits(instr, 19, 15);
-        d.rs2 = bits(instr, 24, 20);
+        d.rd = 0;
+        d.rs1 = 0;
+        d.rs2 = 0;
         d.imm = 0;
-        d.funct3 = bits(instr, 14, 12);
-        d.funct7 = bits(instr, 31, 25);
-        d.funct5 = bits(instr, 31, 27);
-        d.rl = (instr >> 25) & 1;
-        d.aq = (instr >> 26) & 1;
+        d.funct3 = 0;
+        d.funct7 = 0;
+        d.funct5 = 0;
+        d.aq = false;
+        d.rl = false;
         
         uint8_t op = bits(instr, 6, 0);
+        uint8_t f3 = bits(instr, 14, 12);
         
         // Must be AMO opcode with word width
-        if (op != opcode::AMO || d.funct3 != funct3::W) {
+        if (op != opcode::AMO || f3 != funct3::W) {
             return d;
         }
         
-        switch (d.funct5) {
+        uint8_t f5 = bits(instr, 31, 27);
+        uint8_t rs2 = bits(instr, 24, 20);
+        
+        switch (f5) {
             case funct5::LR:      d.type = InstrType::LR_W;      break;
             case funct5::SC:      d.type = InstrType::SC_W;      break;
             case funct5::AMOSWAP: d.type = InstrType::AMOSWAP_W; break;
@@ -196,12 +200,18 @@ public:
         }
         
         // LR.W requires rs2 = 0
-        if (d.type == InstrType::LR_W && d.rs2 != 0) {
+        if (d.type == InstrType::LR_W && rs2 != 0) {
             d.type = InstrType::ILLEGAL;
         }
-        if (d.type == InstrType::ILLEGAL) {
-            d.rd = 0; d.rs1 = 0; d.rs2 = 0; d.imm = 0;
-            d.funct3 = 0; d.funct7 = 0; d.funct5 = 0; d.aq = false; d.rl = false;
+        if (d.type != InstrType::ILLEGAL) {
+            d.rd = bits(instr, 11, 7);
+            d.rs1 = bits(instr, 19, 15);
+            d.rs2 = rs2;
+            d.funct3 = f3;
+            d.funct7 = bits(instr, 31, 25);
+            d.funct5 = f5;
+            d.rl = (instr >> 25) & 1;
+            d.aq = (instr >> 26) & 1;
         }
         
         return d;

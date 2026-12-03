@@ -5373,14 +5373,51 @@ static void test_priv_csr_zc_edge_cases() {
         // Zcmt (index in imm, rd = ra for cm.jalt / 0 for cm.jt)
         check_cpu_decode(zcmt::encode::cm_jt(5),    0, 0, 0, 5,  0, 0);
         check_cpu_decode(zcmt::encode::cm_jalt(40), 1, 0, 0, 40, 0, 0);
-        // Illegal encoding -> all-zero DecodedInstr (both via CPU and standalone)
+        // Illegal encoding -> all-zero DecodedInstr (both via CPU and standalone
+        // across all 15 extension decoders, including reserved sub-encodings)
         DecodedInstr zero{};
         CHECK(sys.cpu.decode(0xFFFFFFFFu) == zero);
         CHECK(sys.cpu.decode(0x0000u) == zero);
         CHECK(DecodedInstr::from(rv32i::Decoder().decode(0xFFFFFFFFu)) == zero);
+        CHECK(DecodedInstr::from(rv32m::Decoder().decode(0xFFFFFFFFu)) == zero);
+        // RV32A: non-AMO word, wrong funct3, and LR.W with rs2 != 0
+        CHECK(DecodedInstr::from(rv32a::Decoder().decode(0xFFFFFFFFu)) == zero);
+        CHECK(DecodedInstr::from(rv32a::Decoder().decode(0x1011302Fu)) == zero);
+        CHECK(DecodedInstr::from(rv32a::Decoder().decode(0x1011202Fu)) == zero);
+        // RV32C: C.ADDI16SP nzimm=0, C.LUI nzimm=0, C.SRLI shamt[5]=1, C1 funct1=1
+        CHECK(DecodedInstr::from(rv32c::Decoder().decode(0x6101u)) == zero);
+        CHECK(DecodedInstr::from(rv32c::Decoder().decode(0x6301u)) == zero);
+        CHECK(DecodedInstr::from(rv32c::Decoder().decode(0x9085u)) == zero);
+        CHECK(DecodedInstr::from(rv32c::Decoder().decode(0x9C85u)) == zero);
         CHECK(DecodedInstr::from(rv32f::Decoder().decode(0xFFFFFFFFu)) == zero);
+        CHECK(DecodedInstr::from(rv32fc::Decoder().decode(0xFFFFu)) == zero);
+        CHECK(DecodedInstr::from(zicsr::Decoder().decode(0xFFFFFFFFu)) == zero);
+        CHECK(DecodedInstr::from(zifencei::Decoder().decode(0xFFFFFFFFu)) == zero);
+        CHECK(DecodedInstr::from(zba::Decoder().decode(0xFFFFFFFFu)) == zero);
         CHECK(DecodedInstr::from(zbb::Decoder().decode(0xFFFFFFFFu)) == zero);
         CHECK(DecodedInstr::from(zbs::Decoder().decode(0xFFFFFFFFu)) == zero);
+        CHECK(DecodedInstr::from(zicond::Decoder().decode(0xFFFFFFFFu)) == zero);
+        // Zcb: RV64 C.ZEXT.W slot (bits[4:2]=100) and Zbb-gated C.SEXT.B when Zbb off
+        CHECK(DecodedInstr::from(zcb::Decoder().decode(0x9C71u)) == zero);
+        {
+            zcb::Decoder zcb_no_zbb;
+            zcb_no_zbb.zbb_ext_enabled = false;
+            CHECK(DecodedInstr::from(zcb_no_zbb.decode(zcb::encode::c_sext_b(9))) == zero);
+        }
+        // Zcmp: rlist < 4 and CM.MVSA01 with r1s == r2s (common + ext fields zeroed)
+        {
+            auto d_rlist = zcmp::Decoder().decode(zcmp::encode::cm_push(3, 2));
+            CHECK(d_rlist.type == zcmp::InstrType::ILLEGAL);
+            CHECK(DecodedInstr::from(d_rlist) == zero);
+            CHECK_EQ(d_rlist.rlist, 0u);
+            CHECK_EQ(d_rlist.spimm, 0u);
+            auto d_mv = zcmp::Decoder().decode(zcmp::encode::cm_mvsa01(2, 2));
+            CHECK(d_mv.type == zcmp::InstrType::ILLEGAL);
+            CHECK(DecodedInstr::from(d_mv) == zero);
+            CHECK_EQ(d_mv.r1s, 0u);
+            CHECK_EQ(d_mv.r2s, 0u);
+        }
+        CHECK(DecodedInstr::from(zcmt::Decoder().decode(0xFFFFu)) == zero);
         PASS();
     }
 }

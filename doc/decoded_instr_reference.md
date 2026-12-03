@@ -77,7 +77,7 @@ dependency on C and Zicsr). On interrupts or fetch faults,
 | **RV32I** | [`riscv_rv32i.hpp`](../riscv_rv32i.hpp) | Format-valid registers only (`0` if unused) | Decoded immediate (`shamt` for `SLLI`/`SRLI`/`SRAI`; `0` for R-type, `FENCE`, `SYSTEM`) | `funct3` where defined (`0` for U/J/SYSTEM); `funct7` for R-type, shifts, `SFENCE.VMA` (`0` otherwise) |
 | **RV32M** | [`riscv_rv32m.hpp`](../riscv_rv32m.hpp) | Standard fields | `0` | Standard fields |
 | **RV32A** | [`riscv_rv32a.hpp`](../riscv_rv32a.hpp) | Standard fields (`rs2=0` for `LR.W`) | `0` | `funct3`, `funct7 = (funct5 << 2) \| (aq << 1) \| rl` |
-| **RV32C** | [`riscv_rv32c.hpp`](../riscv_rv32c.hpp) | Decoded registers (`0` if unused; `rd=1` for `C.JAL`, `rs1=2` for SP-relative) | Decoded immediate (`shamt` for `C.SLLI`/`C.SRLI`/`C.SRAI`) | `0` / `0` |
+| **RV32C** | [`riscv_rv32c.hpp`](../riscv_rv32c.hpp) | Decoded registers (`0` if unused; `rd=1` for `C.JAL`/`C.JALR`, `rs1=2` for SP-relative) | Decoded immediate (`shamt` for `C.SLLI`/`C.SRLI`/`C.SRAI`) | `0` / `0` |
 | **RV32F** | [`riscv_rv32f.hpp`](../riscv_rv32f.hpp) | Format-valid registers only (`rs2=0` on `FLW` and unary ops; `rd=0` on `FSW`) | Sign-extended offset for `FLW`/`FSW`; `0` otherwise | `funct3` (`== rm` when applicable); `funct7` for OP-FP/FMA (`0` for `FLW`/`FSW`) |
 | **RV32FC (Zcf)** | [`riscv_rv32fc.hpp`](../riscv_rv32fc.hpp) | Decoded registers (`rs1=2` for `C.FLWSP`/`C.FSWSP`, `0` if unused) | Mirrors `uimm` | `0` / `0` |
 | **Zicsr** | [`riscv_zicsr.hpp`](../riscv_zicsr.hpp) | `rd`, `rs1` (`uimm` for immediate forms), `rs2 = 0` | 12-bit CSR address (mirrors `csr`) | `funct3`, `funct7 = 0` |

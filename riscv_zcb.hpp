@@ -118,6 +118,12 @@ public:
                    ((instr >> 10) & 0x7) == 0b111) {
             decode_alu(instr, d);
         }
+        if (d.type == InstrType::ILLEGAL) {
+            d.rd = 0;
+            d.rs1 = 0;
+            d.rs2 = 0;
+            d.uimm = 0;
+        }
         d.imm = static_cast<int32_t>(d.uimm);
         return d;
     }

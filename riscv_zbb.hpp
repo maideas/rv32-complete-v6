@@ -90,7 +90,7 @@ struct DecodedInstr {
     InstrType type;
     uint8_t rd;
     uint8_t rs1;
-    uint8_t rs2;        // Also used for shamt in RORI
+    uint8_t rs2;        // 0 for RORI, ZEXT.H, and unary I-type ops
     int32_t imm;        // Shift amount for RORI (0 otherwise)
     uint8_t funct3;
     uint8_t funct7;

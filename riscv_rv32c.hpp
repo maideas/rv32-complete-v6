@@ -87,6 +87,15 @@ public:
             case 0b10: decode_c2(instr, d); break;
         }
         
+        if (d.type == InstrType::ILLEGAL) {
+            d.rd = 0;
+            d.rs1 = 0;
+            d.rs2 = 0;
+            d.imm = 0;
+            d.funct3 = 0;
+            d.funct7 = 0;
+        }
+        
         return d;
     }
     
