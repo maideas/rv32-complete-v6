@@ -852,15 +852,6 @@ public:
             return result;
         }
         
-        if (!csrs.can_read(instr.csr)) {
-            result.valid = false;
-            result.exception = true;
-            result.exception_cause = exception::ILLEGAL_INSTRUCTION;
-            result.trap_value = instr.raw;
-            result.error = "CSR read permission denied";
-            return result;
-        }
-        
         // Determine if a read / write will architecturally occur.
         // CSRRW/CSRRWI with rd = x0 must NOT read the CSR (no read side
         // effects); CSRRS/CSRRC(I) with rs1/uimm = 0 must NOT write it.
@@ -882,6 +873,23 @@ public:
                 break;
             default:
                 break;
+        }
+        
+        // Permission checks follow the same rule as the privilege
+        // spec's CSR chapter: only an access that actually performs the
+        // operation needs the matching permission. CSRRW/CSRRWI with
+        // rd = x0 need write permission but no read permission;
+        // CSRRS/CSRRC(I) with rs1/uimm = 0 need read permission (rd is
+        // still written) but no write permission. (Unobservable today
+        // since every implemented CSR is readable at its write privilege,
+        // but kept spec-exact for a reference model.)
+        if (will_read && !csrs.can_read(instr.csr)) {
+            result.valid = false;
+            result.exception = true;
+            result.exception_cause = exception::ILLEGAL_INSTRUCTION;
+            result.trap_value = instr.raw;
+            result.error = "CSR read permission denied";
+            return result;
         }
         
         if (will_write && !csrs.can_write(instr.csr)) {

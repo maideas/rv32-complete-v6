@@ -95,10 +95,6 @@ public:
         regs[idx & 0x1F] = bits;
     }
     
-    // NaN boxing helpers (for RV64F compatibility, not strictly needed for RV32F)
-    static bool is_nan_boxed(uint64_t val) {
-        return (val >> 32) == 0xFFFFFFFF;
-    }
 };
 
 // ============================================================================
