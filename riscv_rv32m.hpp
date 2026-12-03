@@ -37,6 +37,7 @@ struct DecodedInstr {
     uint8_t rd;
     uint8_t rs1;
     uint8_t rs2;
+    int32_t imm;
     uint8_t funct3;
     uint8_t funct7;
     uint32_t raw;
@@ -89,6 +90,7 @@ public:
         d.rd = bits(instr, 11, 7);
         d.rs1 = bits(instr, 19, 15);
         d.rs2 = bits(instr, 24, 20);
+        d.imm = 0;
         d.funct3 = bits(instr, 14, 12);
         d.funct7 = bits(instr, 31, 25);
         d.type = InstrType::ILLEGAL;

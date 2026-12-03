@@ -106,6 +106,12 @@ inline std::string reg_list_name(uint8_t rlist) {
 
 struct DecodedInstr {
     InstrType type;
+    uint8_t rd;         // sp (x2) for push/pop, destination xreg for mvsa01/mva01s
+    uint8_t rs1;        // sp (x2) for push/pop, source xreg 1 for mvsa01/mva01s
+    uint8_t rs2;        // 0 for push/pop, source xreg 2 for mvsa01/mva01s
+    int32_t imm;        // Signed stack adjustment (-stack_adj for push, +stack_adj for pop)
+    uint8_t funct3;     // Not applicable (0)
+    uint8_t funct7;     // Not applicable (0)
     uint8_t rlist;      // Register list (push/pop family), 4-15
     uint8_t spimm;      // Additional 16-byte frame increments (0-3)
     uint8_t r1s;        // sreg specifiers (mvsa01/mva01s), 0-7
@@ -143,6 +149,12 @@ public:
         DecodedInstr d;
         d.raw = instr;
         d.type = InstrType::ILLEGAL;
+        d.rd = 0;
+        d.rs1 = 0;
+        d.rs2 = 0;
+        d.imm = 0;
+        d.funct3 = 0;
+        d.funct7 = 0;
         d.rlist = 0;
         d.spimm = 0;
         d.r1s = 0;
@@ -164,7 +176,15 @@ public:
             d.rlist = (instr >> 4) & 0xF;
             d.spimm = (instr >> 2) & 0x3;
             // rlist values 0-3 are reserved (future EABI variants).
-            if (d.rlist < 4) d.type = InstrType::ILLEGAL;
+            if (d.rlist < 4) {
+                d.type = InstrType::ILLEGAL;
+            } else {
+                d.rd = 2;   // sp
+                d.rs1 = 2;  // sp
+                d.imm = (d.type == InstrType::CM_PUSH)
+                        ? -static_cast<int32_t>(d.stack_adj())
+                        :  static_cast<int32_t>(d.stack_adj());
+            }
             return d;
         }
         
@@ -175,9 +195,17 @@ public:
             d.r2s = (instr >> 2) & 0x7;
             if (funct2 == 0b01) {
                 // CM.MVSA01 is only legal when r1s' != r2s'.
-                if (d.r1s != d.r2s) d.type = InstrType::CM_MVSA01;
+                if (d.r1s != d.r2s) {
+                    d.type = InstrType::CM_MVSA01;
+                    d.rd = sreg_to_xreg(d.r1s);
+                    d.rs1 = 10; // a0
+                    d.rs2 = 11; // a1
+                }
             } else if (funct2 == 0b11) {
                 d.type = InstrType::CM_MVA01S;
+                d.rd = 10; // a0
+                d.rs1 = sreg_to_xreg(d.r1s);
+                d.rs2 = sreg_to_xreg(d.r2s);
             }
             // funct2 = 00/10: reserved
         }

@@ -45,6 +45,9 @@ struct DecodedInstr {
     uint8_t rd;         // Destination float register
     uint8_t rs1;        // Base address register (integer)
     uint8_t rs2;        // Source float register (for stores)
+    int32_t imm;        // Immediate offset (mirrors uimm)
+    uint8_t funct3;     // Not applicable (0)
+    uint8_t funct7;     // Not applicable (0)
     uint32_t uimm;      // Unsigned immediate offset
     uint16_t raw;
     
@@ -83,6 +86,9 @@ public:
         d.rd = 0;
         d.rs1 = 0;
         d.rs2 = 0;
+        d.imm = 0;
+        d.funct3 = 0;
+        d.funct7 = 0;
         d.uimm = 0;
         
         uint8_t op = instr & 0x3;
@@ -97,6 +103,7 @@ public:
                 break;
         }
         
+        d.imm = static_cast<int32_t>(d.uimm);
         return d;
     }
     

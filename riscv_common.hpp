@@ -220,6 +220,37 @@ struct RegFile {
 };
 
 // ============================================================================
+// Common Decoded Instruction Fields
+// ============================================================================
+
+/**
+ * Unified decoded-instruction field view shared across all extensions and
+ * exposed at the top-level CPU (CPUExecResult::decoded, CPU::decode()).
+ * Fields not applicable to a given extension/instruction are set to 0.
+ * Immediate-like operands (offsets, shamt, CSR address, jump-table index,
+ * stack adjustment) are placed in imm.
+ */
+struct DecodedInstr {
+    uint8_t rd = 0;
+    uint8_t rs1 = 0;
+    uint8_t rs2 = 0;
+    int32_t imm = 0;
+    uint8_t funct3 = 0;
+    uint8_t funct7 = 0;
+
+    template <typename T>
+    static DecodedInstr from(const T& d) {
+        return DecodedInstr{d.rd, d.rs1, d.rs2, d.imm, d.funct3, d.funct7};
+    }
+
+    bool operator==(const DecodedInstr& o) const {
+        return rd == o.rd && rs1 == o.rs1 && rs2 == o.rs2 &&
+               imm == o.imm && funct3 == o.funct3 && funct7 == o.funct7;
+    }
+    bool operator!=(const DecodedInstr& o) const { return !(*this == o); }
+};
+
+// ============================================================================
 // Privilege Levels
 // ============================================================================
 

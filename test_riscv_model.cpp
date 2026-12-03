@@ -5280,6 +5280,91 @@ static void test_priv_csr_zc_edge_cases() {
         CHECK_EQ(sys.cpu.regs.read(1), 0x62u);          // ra = pc + 2
         PASS();
     }
+    {
+        TEST("Unified DecodedInstr fields across all 15 extensions & CPU::decode()");
+        // Compile-time check: every extension's DecodedInstr has exact field types
+        auto check_types = [](const auto& d) {
+            static_assert(std::is_same<decltype(d.rd),     uint8_t>::value, "rd");
+            static_assert(std::is_same<decltype(d.rs1),    uint8_t>::value, "rs1");
+            static_assert(std::is_same<decltype(d.rs2),    uint8_t>::value, "rs2");
+            static_assert(std::is_same<decltype(d.imm),    int32_t>::value, "imm");
+            static_assert(std::is_same<decltype(d.funct3), uint8_t>::value, "funct3");
+            static_assert(std::is_same<decltype(d.funct7), uint8_t>::value, "funct7");
+        };
+        check_types(riscv::DecodedInstr{});
+        check_types(rv32i::DecodedInstr{});
+        check_types(rv32m::DecodedInstr{});
+        check_types(rv32a::DecodedInstr{});
+        check_types(rv32c::DecodedInstr{});
+        check_types(rv32f::DecodedInstr{});
+        check_types(rv32fc::DecodedInstr{});
+        check_types(zicsr::DecodedInstr{});
+        check_types(zifencei::DecodedInstr{});
+        check_types(zba::DecodedInstr{});
+        check_types(zbb::DecodedInstr{});
+        check_types(zbs::DecodedInstr{});
+        check_types(zicond::DecodedInstr{});
+        check_types(zcb::DecodedInstr{});
+        check_types(zcmp::DecodedInstr{});
+        check_types(zcmt::DecodedInstr{});
+
+        auto sys = make_sys(4096);
+        auto check_cpu_decode = [&](uint32_t op, uint8_t rd, uint8_t rs1, uint8_t rs2,
+                                    int32_t imm, uint8_t f3, uint8_t f7) {
+            DecodedInstr expected{rd, rs1, rs2, imm, f3, f7};
+            DecodedInstr direct = sys.cpu.decode(op);
+            CHECK(direct == expected);
+            sys.cpu.pc = 0x40;
+            for (int i = 1; i < 32; i++) sys.cpu.regs.write(i, 0x800);
+            auto r = sys.cpu.step(sys.memory, op);
+            CHECK(r.decoded == expected);
+        };
+
+        // RV32I (SLLI -> shamt in imm)
+        check_cpu_decode(rv32i::opgen::encode_i_type(13u, 5, 0b001, 6, 0b0010011),
+                         6, 5, 13, 13, 0b001, 0b0000000);
+        // RV32M (imm == 0)
+        check_cpu_decode(rv32m::encode::mul(3, 4, 5), 3, 4, 5, 0, 0b000, 0b0000001);
+        // RV32A (imm == 0, funct7 = funct5|aq|rl)
+        check_cpu_decode(rv32a::encode::amoadd_w(3, 5, 4, true, false),
+                         3, 4, 5, 0, 0b010, (0b00000u << 2) | 0b10u);
+        // RV32C (funct3/funct7 == 0, C.SLLI shamt in imm)
+        check_cpu_decode(static_cast<uint16_t>((7u << 7) | (9u << 2) | 0b10),
+                         7, 7, 0, 9, 0, 0);
+        // RV32F (FLW offset in imm)
+        check_cpu_decode(rv32f::encode::flw(2, 4, -8),
+                         2, 4, (static_cast<uint32_t>(-8) & 0x1Fu), -8, 0b010,
+                         (static_cast<uint32_t>(-8) >> 5) & 0x7Fu);
+        // RV32FC (C.FLW offset in imm, funct3/funct7 == 0)
+        check_cpu_decode(rv32fc::encode::c_flw(9, 10, 12), 9, 10, 0, 12, 0, 0);
+        // Zicsr (csr address in imm, rs2/funct7 == 0)
+        check_cpu_decode(zicsr::encode::csrrw(3, zicsr::csr_addr::MSCRATCH, 4),
+                         3, 4, 0, 0x340, 0b001, 0);
+        // Zifencei (rs2/funct7 == 0, funct3 == 001)
+        check_cpu_decode(zifencei::encode::fence_i(), 0, 0, 0, 0, 0b001, 0);
+        // Zba (imm == 0)
+        check_cpu_decode(zba::encode::sh2add(3, 4, 5), 3, 4, 5, 0, 0b100, 0b0010000);
+        // Zbb (RORI shamt in imm)
+        check_cpu_decode(zbb::encode::rori(3, 4, 17), 3, 4, 17, 17, 0b101, 0b0110000);
+        // Zbs (BSETI shamt in imm; BSET imm == 0)
+        check_cpu_decode(zbs::encode::bseti(3, 4, 21), 3, 4, 21, 21, 0b001, 0b0010100);
+        check_cpu_decode(zbs::encode::bset(3, 4, 5),   3, 4, 5,  0,  0b001, 0b0010100);
+        // Zicond (imm == 0)
+        check_cpu_decode(zicond::encode::czero_eqz(3, 4, 5), 3, 4, 5, 0, 0b101, 0b0000111);
+        // Zcb (C.LBU uimm in imm, funct3/funct7 == 0)
+        check_cpu_decode(zcb::encode::c_lbu(9, 10, 3), 9, 10, 0, 3, 0, 0);
+        // Zcmp (CM.PUSH stack_adj in imm, sp in rd/rs1; CM.MVA01S xregs)
+        check_cpu_decode(zcmp::encode::cm_push(7, 3), 2, 2, 0, -64, 0, 0);
+        check_cpu_decode(zcmp::encode::cm_mva01s(0, 2), 10, 8, 18, 0, 0, 0);
+        // Zcmt (index in imm, rd = ra for cm.jalt / 0 for cm.jt)
+        check_cpu_decode(zcmt::encode::cm_jt(5),    0, 0, 0, 5,  0, 0);
+        check_cpu_decode(zcmt::encode::cm_jalt(40), 1, 0, 0, 40, 0, 0);
+        // Illegal encoding -> all-zero DecodedInstr
+        DecodedInstr zero{};
+        CHECK(sys.cpu.decode(0xFFFFFFFFu) == zero);
+        CHECK(sys.cpu.decode(0x0000u) == zero);
+        PASS();
+    }
 }
 
 int main() {

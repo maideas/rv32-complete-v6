@@ -103,6 +103,7 @@ struct CPUExecResult {
     uint32_t trap_value;      // mtval value
     std::string trap_info;
     std::string mnemonic;
+    DecodedInstr decoded;     // Decoded fields (rd, rs1, rs2, imm, funct3, funct7)
 };
 
 // ============================================================================
@@ -431,6 +432,89 @@ public:
         return i_decoder.decode(instr).mnemonic();
     }
 
+    // Decode a 16-bit compressed or 32-bit instruction word into the common
+    // DecodedInstr view (rd, rs1, rs2, imm, funct3, funct7) according to the
+    // enabled extensions. Returns an all-zero DecodedInstr if illegal.
+    DecodedInstr decode(uint32_t opcode) {
+        i_decoder.s_mode_enabled = config.enable_s_mode;
+        if ((opcode & 0x3u) != 0x3u) {
+            if (!config.enable_c_extension) return DecodedInstr{};
+            uint16_t c_instr = static_cast<uint16_t>(opcode);
+            if (config.enable_f_extension &&
+                fc_decoder.is_compressed_float(c_instr)) {
+                auto d = fc_decoder.decode(c_instr);
+                return (d.type != rv32fc::InstrType::ILLEGAL)
+                       ? DecodedInstr::from(d) : DecodedInstr{};
+            }
+            if (config.enable_zcb) {
+                zcb_decoder.m_ext_enabled = config.enable_m_extension;
+                zcb_decoder.zbb_ext_enabled = config.enable_zbb;
+                auto d = zcb_decoder.decode(c_instr);
+                if (d.type != zcb::InstrType::ILLEGAL) return DecodedInstr::from(d);
+            }
+            if (config.enable_zcmp) {
+                auto d = zcmp_decoder.decode(c_instr);
+                if (d.type != zcmp::InstrType::ILLEGAL) return DecodedInstr::from(d);
+            }
+            if (effective_zcmt()) {
+                auto d = zcmt_decoder.decode(c_instr);
+                if (d.type != zcmt::InstrType::ILLEGAL) return DecodedInstr::from(d);
+            }
+            auto d = c_decoder.decode(c_instr);
+            return (d.type != rv32c::InstrType::ILLEGAL)
+                   ? DecodedInstr::from(d) : DecodedInstr{};
+        }
+
+        if (config.enable_zifencei && zifencei_decoder.is_zifencei_instruction(opcode)) {
+            auto d = zifencei_decoder.decode(opcode);
+            return (d.type != zifencei::InstrType::ILLEGAL)
+                   ? DecodedInstr::from(d) : DecodedInstr{};
+        }
+        if (config.enable_zicsr && csr_decoder.is_csr_instruction(opcode)) {
+            auto d = csr_decoder.decode(opcode);
+            return (d.type != zicsr::CSRInstrType::ILLEGAL)
+                   ? DecodedInstr::from(d) : DecodedInstr{};
+        }
+        if (config.enable_m_extension && m_decoder.is_m_instruction(opcode)) {
+            auto d = m_decoder.decode(opcode);
+            return (d.type != rv32m::InstrType::ILLEGAL)
+                   ? DecodedInstr::from(d) : DecodedInstr{};
+        }
+        if (config.enable_a_extension && a_decoder.is_atomic_instruction(opcode)) {
+            auto d = a_decoder.decode(opcode);
+            return (d.type != rv32a::InstrType::ILLEGAL)
+                   ? DecodedInstr::from(d) : DecodedInstr{};
+        }
+        if (config.enable_f_extension && f_decoder.is_f_instruction(opcode)) {
+            auto d = f_decoder.decode(opcode);
+            return (d.type != rv32f::InstrType::ILLEGAL)
+                   ? DecodedInstr::from(d) : DecodedInstr{};
+        }
+        if (config.enable_zba && zba_decoder.is_zba_instruction(opcode)) {
+            auto d = zba_decoder.decode(opcode);
+            return (d.type != zba::InstrType::ILLEGAL)
+                   ? DecodedInstr::from(d) : DecodedInstr{};
+        }
+        if (config.enable_zbb && zbb_decoder.is_zbb_instruction(opcode)) {
+            auto d = zbb_decoder.decode(opcode);
+            return (d.type != zbb::InstrType::ILLEGAL)
+                   ? DecodedInstr::from(d) : DecodedInstr{};
+        }
+        if (config.enable_zbs && zbs_decoder.is_zbs_instruction(opcode)) {
+            auto d = zbs_decoder.decode(opcode);
+            return (d.type != zbs::InstrType::ILLEGAL)
+                   ? DecodedInstr::from(d) : DecodedInstr{};
+        }
+        if (config.enable_zicond && zicond_decoder.is_zicond_instruction(opcode)) {
+            auto d = zicond_decoder.decode(opcode);
+            return (d.type != zicond::InstrType::ILLEGAL)
+                   ? DecodedInstr::from(d) : DecodedInstr{};
+        }
+        auto d = i_decoder.decode(opcode);
+        return (d.type != rv32i::InstrType::ILLEGAL)
+               ? DecodedInstr::from(d) : DecodedInstr{};
+    }
+
 private:
     // ========================================================================
     // Step prologue shared by both step() overloads.
@@ -456,6 +540,7 @@ private:
         result.trap_cause = 0;
         result.trap_value = 0;
         result.instr_size = 4;
+        result.decoded = DecodedInstr{};
 
         if (take_pending_interrupt(result)) {
             pc = result.next_pc;
@@ -520,6 +605,9 @@ private:
         if (config.enable_f_extension &&
             fc_decoder.is_compressed_float(c_instr)) {
             auto decoded = fc_decoder.decode(c_instr);
+            if (decoded.type != rv32fc::InstrType::ILLEGAL) {
+                result.decoded = DecodedInstr::from(decoded);
+            }
             result.mnemonic = decoded.mnemonic();
             result.next_pc = pc + 2;
             if (!csrs.is_fp_enabled()) {
@@ -545,6 +633,7 @@ private:
         if (config.enable_zcb) {
             auto decoded = zcb_decoder.decode(c_instr);
             if (decoded.type != zcb::InstrType::ILLEGAL) {
+                result.decoded = DecodedInstr::from(decoded);
                 result.mnemonic = decoded.mnemonic();
                 auto exec = zcb_executor.execute(decoded, regs, bus);
                 result.next_pc = pc + 2;
@@ -558,6 +647,7 @@ private:
         if (config.enable_zcmp) {
             auto decoded = zcmp_decoder.decode(c_instr);
             if (decoded.type != zcmp::InstrType::ILLEGAL) {
+                result.decoded = DecodedInstr::from(decoded);
                 result.mnemonic = decoded.mnemonic();
                 auto exec = zcmp_executor.execute(decoded, regs, bus, pc);
                 result.next_pc = exec.next_pc;
@@ -572,6 +662,7 @@ private:
         if (effective_zcmt()) {
             auto decoded = zcmt_decoder.decode(c_instr);
             if (decoded.type != zcmt::InstrType::ILLEGAL) {
+                result.decoded = DecodedInstr::from(decoded);
                 result.mnemonic = decoded.mnemonic();
                 auto exec = zcmt_executor.execute(decoded, regs, bus,
                                                   csrs.get(zicsr::csr_addr::JVT),
@@ -587,6 +678,9 @@ private:
         }
         
         auto decoded = c_decoder.decode(c_instr);
+        if (decoded.type != rv32c::InstrType::ILLEGAL) {
+            result.decoded = DecodedInstr::from(decoded);
+        }
         result.mnemonic = decoded.mnemonic();
         auto exec = c_executor.execute(decoded, regs, bus, pc);
         result.next_pc = exec.next_pc;
@@ -612,6 +706,9 @@ private:
         if (config.enable_zifencei &&
             zifencei_decoder.is_zifencei_instruction(instr)) {
             auto decoded = zifencei_decoder.decode(instr);
+            if (decoded.type != zifencei::InstrType::ILLEGAL) {
+                result.decoded = DecodedInstr::from(decoded);
+            }
             result.mnemonic = decoded.mnemonic();
             auto exec = zifencei_executor.execute(decoded);
             if (!exec.valid) {
@@ -624,6 +721,9 @@ private:
         // Zicsr (CSRRW/CSRRS/CSRRC and immediate forms)
         if (config.enable_zicsr && csr_decoder.is_csr_instruction(instr)) {
             auto decoded = csr_decoder.decode(instr);
+            if (decoded.type != zicsr::CSRInstrType::ILLEGAL) {
+                result.decoded = DecodedInstr::from(decoded);
+            }
             result.mnemonic = decoded.mnemonic();
             // SATP access from S mode is illegal when TVM=1.
             if (decoded.csr == zicsr::csr_addr::SATP &&
@@ -653,6 +753,9 @@ private:
         // M extension
         if (config.enable_m_extension && m_decoder.is_m_instruction(instr)) {
             auto decoded = m_decoder.decode(instr);
+            if (decoded.type != rv32m::InstrType::ILLEGAL) {
+                result.decoded = DecodedInstr::from(decoded);
+            }
             result.mnemonic = decoded.mnemonic();
             auto exec = m_executor.execute(decoded, regs);
             if (!exec.valid) {
@@ -665,6 +768,9 @@ private:
         // A extension
         if (config.enable_a_extension && a_decoder.is_atomic_instruction(instr)) {
             auto decoded = a_decoder.decode(instr);
+            if (decoded.type != rv32a::InstrType::ILLEGAL) {
+                result.decoded = DecodedInstr::from(decoded);
+            }
             result.mnemonic = decoded.mnemonic();
             auto exec = a_executor.execute(decoded, regs, bus, reservation);
             if (!exec.valid) {
@@ -677,6 +783,9 @@ private:
         // F extension (FLW/FSW, OP-FP, fused multiply-add)
         if (config.enable_f_extension && f_decoder.is_f_instruction(instr)) {
             auto decoded = f_decoder.decode(instr);
+            if (decoded.type != rv32f::InstrType::ILLEGAL) {
+                result.decoded = DecodedInstr::from(decoded);
+            }
             result.mnemonic = decoded.mnemonic();
             if (decoded.type != rv32f::InstrType::ILLEGAL && !csrs.is_fp_enabled()) {
                 take_exception(result, exception::ILLEGAL_INSTRUCTION, instr,
@@ -705,6 +814,9 @@ private:
         // Zba / Zbb / Zbs / Zicond
         if (config.enable_zba && zba_decoder.is_zba_instruction(instr)) {
             auto decoded = zba_decoder.decode(instr);
+            if (decoded.type != zba::InstrType::ILLEGAL) {
+                result.decoded = DecodedInstr::from(decoded);
+            }
             result.mnemonic = decoded.mnemonic();
             auto exec = zba_executor.execute(decoded, regs);
             if (!exec.valid) {
@@ -715,6 +827,9 @@ private:
         }
         if (config.enable_zbb && zbb_decoder.is_zbb_instruction(instr)) {
             auto decoded = zbb_decoder.decode(instr);
+            if (decoded.type != zbb::InstrType::ILLEGAL) {
+                result.decoded = DecodedInstr::from(decoded);
+            }
             result.mnemonic = decoded.mnemonic();
             auto exec = zbb_executor.execute(decoded, regs);
             if (!exec.valid) {
@@ -725,6 +840,9 @@ private:
         }
         if (config.enable_zbs && zbs_decoder.is_zbs_instruction(instr)) {
             auto decoded = zbs_decoder.decode(instr);
+            if (decoded.type != zbs::InstrType::ILLEGAL) {
+                result.decoded = DecodedInstr::from(decoded);
+            }
             result.mnemonic = decoded.mnemonic();
             auto exec = zbs_executor.execute(decoded, regs);
             if (!exec.valid) {
@@ -735,6 +853,9 @@ private:
         }
         if (config.enable_zicond && zicond_decoder.is_zicond_instruction(instr)) {
             auto decoded = zicond_decoder.decode(instr);
+            if (decoded.type != zicond::InstrType::ILLEGAL) {
+                result.decoded = DecodedInstr::from(decoded);
+            }
             result.mnemonic = decoded.mnemonic();
             auto exec = zicond_executor.execute(decoded, regs);
             if (!exec.valid) {
@@ -746,6 +867,9 @@ private:
         
         // Base RV32I (incl. ECALL/EBREAK/MRET/SRET/SFENCE.VMA/WFI)
         auto decoded = i_decoder.decode(instr);
+        if (decoded.type != rv32i::InstrType::ILLEGAL) {
+            result.decoded = DecodedInstr::from(decoded);
+        }
         result.mnemonic = decoded.mnemonic();
         auto exec = i_executor.execute(decoded, regs, bus, pc);
         result.next_pc = exec.next_pc;

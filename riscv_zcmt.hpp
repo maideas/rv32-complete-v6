@@ -49,6 +49,12 @@ enum class InstrType {
 
 struct DecodedInstr {
     InstrType type;
+    uint8_t rd;         // ra (x1) for CM.JALT, 0 for CM.JT
+    uint8_t rs1;        // Not applicable (0)
+    uint8_t rs2;        // Not applicable (0)
+    int32_t imm;        // Jump table index (mirrors index)
+    uint8_t funct3;     // Not applicable (0)
+    uint8_t funct7;     // Not applicable (0)
     uint8_t index;      // Jump table index (0-255)
     uint16_t raw;
     
@@ -78,6 +84,12 @@ public:
         DecodedInstr d;
         d.raw = instr;
         d.type = InstrType::ILLEGAL;
+        d.rd = 0;
+        d.rs1 = 0;
+        d.rs2 = 0;
+        d.imm = 0;
+        d.funct3 = 0;
+        d.funct7 = 0;
         d.index = 0;
         
         uint8_t op = instr & 0x3;
@@ -86,7 +98,9 @@ public:
         // 101 | 000 | index[7:0] | 10
         if (op == 0b10 && funct3 == 0b101 && ((instr >> 10) & 0x7) == 0b000) {
             d.index = (instr >> 2) & 0xFF;
+            d.imm = static_cast<int32_t>(d.index);
             d.type = (d.index < 32) ? InstrType::CM_JT : InstrType::CM_JALT;
+            d.rd = (d.type == InstrType::CM_JALT) ? 1 : 0;
         }
         return d;
     }

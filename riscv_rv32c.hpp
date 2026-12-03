@@ -42,6 +42,8 @@ struct DecodedInstr {
     uint8_t rs1;
     uint8_t rs2;
     int32_t imm;
+    uint8_t funct3;
+    uint8_t funct7;
     uint16_t raw;
     
     std::string mnemonic() const;
@@ -74,6 +76,8 @@ public:
         d.rs1 = 0;
         d.rs2 = 0;
         d.imm = 0;
+        d.funct3 = 0;
+        d.funct7 = 0;
         
         uint8_t op = instr & 0x3;
         

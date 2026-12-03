@@ -714,13 +714,18 @@ struct DecodedCSRInstr {
     CSRInstrType type;
     uint8_t rd;
     uint8_t rs1;
-    uint16_t csr;
+    uint8_t rs2;
+    int32_t imm;        // 12-bit CSR address (mirrors csr)
     uint8_t funct3;
+    uint8_t funct7;
+    uint16_t csr;
     uint32_t raw;
     
     uint8_t uimm() const { return rs1; }
     std::string mnemonic() const;
 };
+
+using DecodedInstr = DecodedCSRInstr;
 
 // ============================================================================
 // CSR Execution Result
@@ -766,8 +771,11 @@ public:
         d.raw = instr;
         d.rd = bits(instr, 11, 7);
         d.rs1 = bits(instr, 19, 15);
+        d.rs2 = 0;
         d.csr = bits(instr, 31, 20);
+        d.imm = static_cast<int32_t>(d.csr);
         d.funct3 = bits(instr, 14, 12);
+        d.funct7 = 0;
         d.type = CSRInstrType::ILLEGAL;
         
         uint8_t op = bits(instr, 6, 0);

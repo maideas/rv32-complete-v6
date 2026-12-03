@@ -53,6 +53,9 @@ struct DecodedInstr {
     uint8_t rd;
     uint8_t rs1;
     uint8_t rs2;
+    int32_t imm;        // Shift amount for BSETI/BCLRI/BINVI/BEXTI (0 otherwise)
+    uint8_t funct3;
+    uint8_t funct7;
     uint8_t shamt;
     uint32_t raw;
     
@@ -103,31 +106,33 @@ public:
         d.rd = bits(instr, 11, 7);
         d.rs1 = bits(instr, 19, 15);
         d.rs2 = bits(instr, 24, 20);
+        d.imm = 0;
+        d.funct3 = bits(instr, 14, 12);
+        d.funct7 = bits(instr, 31, 25);
         d.shamt = bits(instr, 24, 20);
         
         uint8_t op = bits(instr, 6, 0);
-        uint8_t funct3 = bits(instr, 14, 12);
-        uint8_t funct7 = bits(instr, 31, 25);
         
         if (op == opcode::OP) {
-            if (funct3 == funct3::BSET_BCLR_BINV) {
-                switch (funct7) {
+            if (d.funct3 == funct3::BSET_BCLR_BINV) {
+                switch (d.funct7) {
                     case funct7::BSET: d.type = InstrType::BSET; break;
                     case funct7::BCLR: d.type = InstrType::BCLR; break;
                     case funct7::BINV: d.type = InstrType::BINV; break;
                 }
-            } else if (funct3 == funct3::BEXT && funct7 == funct7::BEXT) {
+            } else if (d.funct3 == funct3::BEXT && d.funct7 == funct7::BEXT) {
                 d.type = InstrType::BEXT;
             }
         } else if (op == opcode::OP_IMM) {
-            if (funct3 == funct3::BSET_BCLR_BINV) {
-                switch (funct7) {
-                    case funct7::BSET: d.type = InstrType::BSETI; break;
-                    case funct7::BCLR: d.type = InstrType::BCLRI; break;
-                    case funct7::BINV: d.type = InstrType::BINVI; break;
+            if (d.funct3 == funct3::BSET_BCLR_BINV) {
+                switch (d.funct7) {
+                    case funct7::BSET: d.type = InstrType::BSETI; d.imm = static_cast<int32_t>(d.shamt); break;
+                    case funct7::BCLR: d.type = InstrType::BCLRI; d.imm = static_cast<int32_t>(d.shamt); break;
+                    case funct7::BINV: d.type = InstrType::BINVI; d.imm = static_cast<int32_t>(d.shamt); break;
                 }
-            } else if (funct3 == funct3::BEXT && funct7 == funct7::BEXT) {
+            } else if (d.funct3 == funct3::BEXT && d.funct7 == funct7::BEXT) {
                 d.type = InstrType::BEXTI;
+                d.imm = static_cast<int32_t>(d.shamt);
             }
         }
         

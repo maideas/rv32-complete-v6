@@ -91,6 +91,9 @@ struct DecodedInstr {
     uint8_t rd;
     uint8_t rs1;
     uint8_t rs2;        // Also used for shamt in RORI
+    int32_t imm;        // Shift amount for RORI (0 otherwise)
+    uint8_t funct3;
+    uint8_t funct7;
     uint8_t shamt;      // Shift amount for RORI
     uint32_t raw;
     
@@ -164,17 +167,18 @@ public:
         d.rd = bits(instr, 11, 7);
         d.rs1 = bits(instr, 19, 15);
         d.rs2 = bits(instr, 24, 20);
+        d.imm = 0;
+        d.funct3 = bits(instr, 14, 12);
+        d.funct7 = bits(instr, 31, 25);
         d.shamt = bits(instr, 24, 20);
         
         uint8_t op = bits(instr, 6, 0);
-        uint8_t funct3 = bits(instr, 14, 12);
-        uint8_t funct7 = bits(instr, 31, 25);
         uint16_t funct12 = bits(instr, 31, 20);
         
         if (op == opcode::OP) {
-            decode_r_type(d, funct3, funct7);
+            decode_r_type(d, d.funct3, d.funct7);
         } else if (op == opcode::OP_IMM) {
-            decode_i_type(d, funct3, funct7, funct12);
+            decode_i_type(d, d.funct3, d.funct7, funct12);
         }
         
         return d;
@@ -227,6 +231,7 @@ private:
         // RORI
         else if (funct3 == 0b101 && funct7 == funct7::RORI) {
             d.type = InstrType::RORI;
+            d.imm = static_cast<int32_t>(d.shamt);
         }
         // ORC.B
         else if (funct3 == 0b101 && funct12 == 0b001010000111) {

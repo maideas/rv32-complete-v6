@@ -54,6 +54,9 @@ struct DecodedInstr {
     uint8_t rd;
     uint8_t rs1;
     uint8_t rs2;
+    int32_t imm;
+    uint8_t funct3;
+    uint8_t funct7;
     uint32_t raw;
     
     std::string mnemonic() const;
@@ -100,13 +103,14 @@ public:
         d.rd = bits(instr, 11, 7);
         d.rs1 = bits(instr, 19, 15);
         d.rs2 = bits(instr, 24, 20);
+        d.imm = 0;
+        d.funct3 = bits(instr, 14, 12);
+        d.funct7 = bits(instr, 31, 25);
         
         uint8_t op = bits(instr, 6, 0);
-        uint8_t funct3 = bits(instr, 14, 12);
-        uint8_t funct7 = bits(instr, 31, 25);
         
-        if (op == opcode::OP && funct7 == funct7::SHADD) {
-            switch (funct3) {
+        if (op == opcode::OP && d.funct7 == funct7::SHADD) {
+            switch (d.funct3) {
                 case funct3::SH1ADD: d.type = InstrType::SH1ADD; break;
                 case funct3::SH2ADD: d.type = InstrType::SH2ADD; break;
                 case funct3::SH3ADD: d.type = InstrType::SH3ADD; break;

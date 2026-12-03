@@ -65,6 +65,9 @@ struct DecodedInstr {
     uint8_t rd;         // Destination register (loads, unary ops, mul)
     uint8_t rs1;        // Base register (mem) / source (unary: rs1 == rd)
     uint8_t rs2;        // Source register (stores, mul)
+    int32_t imm;        // Immediate offset (mirrors uimm for memory ops, 0 otherwise)
+    uint8_t funct3;     // Not applicable (0)
+    uint8_t funct7;     // Not applicable (0)
     uint32_t uimm;      // Unsigned immediate offset (memory ops)
     uint16_t raw;
     
@@ -101,6 +104,9 @@ public:
         d.rd = 0;
         d.rs1 = 0;
         d.rs2 = 0;
+        d.imm = 0;
+        d.funct3 = 0;
+        d.funct7 = 0;
         d.uimm = 0;
         
         uint8_t op = instr & 0x3;
@@ -112,6 +118,7 @@ public:
                    ((instr >> 10) & 0x7) == 0b111) {
             decode_alu(instr, d);
         }
+        d.imm = static_cast<int32_t>(d.uimm);
         return d;
     }
     

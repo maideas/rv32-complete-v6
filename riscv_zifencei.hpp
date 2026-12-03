@@ -45,13 +45,13 @@ enum class InstrType {
 
 struct DecodedInstr {
     InstrType type;
-    uint32_t raw;
-    
-    // FENCE.I has no meaningful operands - imm, rs1, and rd should all be 0,
-    // but implementations must ignore them
     uint8_t rd;
     uint8_t rs1;
-    uint16_t imm;
+    uint8_t rs2;
+    int32_t imm;
+    uint8_t funct3;
+    uint8_t funct7;
+    uint32_t raw;
     
     std::string mnemonic() const {
         switch (type) {
@@ -96,12 +96,14 @@ public:
         d.type = InstrType::ILLEGAL;
         d.rd = bits(instr, 11, 7);
         d.rs1 = bits(instr, 19, 15);
-        d.imm = bits(instr, 31, 20);
+        d.rs2 = 0;
+        d.imm = static_cast<int32_t>(bits(instr, 31, 20));
+        d.funct3 = bits(instr, 14, 12);
+        d.funct7 = 0;
         
         uint8_t op = bits(instr, 6, 0);
-        uint8_t funct3 = bits(instr, 14, 12);
         
-        if (op == opcode::MISC_MEM && funct3 == funct3::FENCE_I) {
+        if (op == opcode::MISC_MEM && d.funct3 == funct3::FENCE_I) {
             d.type = InstrType::FENCE_I;
         }
         

@@ -60,10 +60,12 @@ struct DecodedInstr {
     uint8_t rd;         // Destination register
     uint8_t rs1;        // Address register
     uint8_t rs2;        // Source register (for SC and AMO ops)
+    int32_t imm;        // Not applicable for A extension (always 0)
+    uint8_t funct3;     // Should be 010 for .W operations
+    uint8_t funct7;     // funct5[31:27] | aq[26] | rl[25]
     bool aq;            // Acquire ordering
     bool rl;            // Release ordering
     uint8_t funct5;     // Upper 5 bits of funct7
-    uint8_t funct3;     // Should be 010 for .W operations
     uint32_t raw;       // Raw instruction
     
     std::string mnemonic() const;
@@ -164,7 +166,9 @@ public:
         d.rd = bits(instr, 11, 7);
         d.rs1 = bits(instr, 19, 15);
         d.rs2 = bits(instr, 24, 20);
+        d.imm = 0;
         d.funct3 = bits(instr, 14, 12);
+        d.funct7 = bits(instr, 31, 25);
         d.funct5 = bits(instr, 31, 27);
         d.rl = (instr >> 25) & 1;
         d.aq = (instr >> 26) & 1;
