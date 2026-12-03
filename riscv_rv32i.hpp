@@ -123,32 +123,39 @@ public:
         d.raw = instr;
         d.type = InstrType::ILLEGAL;
         d.format = InstrFormat::UNKNOWN;
-        
-        d.rd = bits(instr, 11, 7);
-        d.rs1 = bits(instr, 19, 15);
-        d.rs2 = bits(instr, 24, 20);
-        d.funct3 = bits(instr, 14, 12);
-        d.funct7 = bits(instr, 31, 25);
+        d.rd = 0;
+        d.rs1 = 0;
+        d.rs2 = 0;
         d.imm = 0;
+        d.funct3 = 0;
+        d.funct7 = 0;
         
         uint8_t op = bits(instr, 6, 0);
+        uint8_t rd = bits(instr, 11, 7);
+        uint8_t rs1 = bits(instr, 19, 15);
+        uint8_t rs2 = bits(instr, 24, 20);
+        uint8_t funct3 = bits(instr, 14, 12);
+        uint8_t funct7 = bits(instr, 31, 25);
         
         switch (op) {
             case opcode::LUI:
                 d.type = InstrType::LUI;
                 d.format = InstrFormat::U_TYPE;
+                d.rd = rd;
                 d.imm = instr & 0xFFFFF000;
                 break;
                 
             case opcode::AUIPC:
                 d.type = InstrType::AUIPC;
                 d.format = InstrFormat::U_TYPE;
+                d.rd = rd;
                 d.imm = instr & 0xFFFFF000;
                 break;
                 
             case opcode::JAL:
                 d.type = InstrType::JAL;
                 d.format = InstrFormat::J_TYPE;
+                d.rd = rd;
                 d.imm = decode_j_imm(instr);
                 break;
                 
@@ -156,49 +163,113 @@ public:
                 // funct3 must be 000; all other funct3 values on the JALR
                 // opcode are reserved and must trap as illegal.
                 d.format = InstrFormat::I_TYPE;
-                if (d.funct3 == 0b000) {
+                if (funct3 == 0b000) {
                     d.type = InstrType::JALR;
+                    d.rd = rd;
+                    d.rs1 = rs1;
+                    d.funct3 = funct3;
                     d.imm = decode_i_imm(instr);
                 }
                 break;
                 
             case opcode::BRANCH:
                 d.format = InstrFormat::B_TYPE;
-                d.imm = decode_b_imm(instr);
+                d.funct3 = funct3;
                 decode_branch(d);
+                if (d.type != InstrType::ILLEGAL) {
+                    d.rs1 = rs1;
+                    d.rs2 = rs2;
+                    d.imm = decode_b_imm(instr);
+                } else {
+                    d.funct3 = 0;
+                }
                 break;
                 
             case opcode::LOAD:
                 d.format = InstrFormat::I_TYPE;
-                d.imm = decode_i_imm(instr);
+                d.funct3 = funct3;
                 decode_load(d);
+                if (d.type != InstrType::ILLEGAL) {
+                    d.rd = rd;
+                    d.rs1 = rs1;
+                    d.imm = decode_i_imm(instr);
+                } else {
+                    d.funct3 = 0;
+                }
                 break;
                 
             case opcode::STORE:
                 d.format = InstrFormat::S_TYPE;
-                d.imm = decode_s_imm(instr);
+                d.funct3 = funct3;
                 decode_store(d);
+                if (d.type != InstrType::ILLEGAL) {
+                    d.rs1 = rs1;
+                    d.rs2 = rs2;
+                    d.imm = decode_s_imm(instr);
+                } else {
+                    d.funct3 = 0;
+                }
                 break;
                 
             case opcode::OP_IMM:
                 d.format = InstrFormat::I_TYPE;
+                d.funct3 = funct3;
+                d.funct7 = funct7;
+                d.rs2 = rs2;
                 d.imm = decode_i_imm(instr);
                 decode_op_imm(d);
+                if (d.type != InstrType::ILLEGAL) {
+                    d.rd = rd;
+                    d.rs1 = rs1;
+                    d.rs2 = 0;  // shift amount (if any) is in imm
+                    if (d.type != InstrType::SLLI &&
+                        d.type != InstrType::SRLI &&
+                        d.type != InstrType::SRAI) {
+                        d.funct7 = 0;
+                    }
+                } else {
+                    d.rs2 = 0;
+                    d.imm = 0;
+                    d.funct3 = 0;
+                    d.funct7 = 0;
+                }
                 break;
                 
             case opcode::OP:
                 d.format = InstrFormat::R_TYPE;
+                d.funct3 = funct3;
+                d.funct7 = funct7;
                 decode_op(d);
+                if (d.type != InstrType::ILLEGAL) {
+                    d.rd = rd;
+                    d.rs1 = rs1;
+                    d.rs2 = rs2;
+                } else {
+                    d.funct3 = 0;
+                    d.funct7 = 0;
+                }
                 break;
                 
             case opcode::MISC:
                 d.format = InstrFormat::I_TYPE;
+                d.funct3 = funct3;
                 decode_fence(d);
+                if (d.type == InstrType::ILLEGAL) {
+                    d.funct3 = 0;
+                }
                 break;
                 
             case opcode::SYSTEM:
                 d.format = InstrFormat::SYSTEM;
+                d.funct3 = funct3;
                 decode_system(d);
+                if (d.type == InstrType::SFENCE_VMA) {
+                    d.rs1 = rs1;
+                    d.rs2 = rs2;
+                    d.funct7 = funct7;
+                } else {
+                    d.funct3 = 0;
+                }
                 break;
         }
         

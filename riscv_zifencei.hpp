@@ -94,17 +94,21 @@ public:
         DecodedInstr d;
         d.raw = instr;
         d.type = InstrType::ILLEGAL;
-        d.rd = bits(instr, 11, 7);
-        d.rs1 = bits(instr, 19, 15);
+        d.rd = 0;
+        d.rs1 = 0;
         d.rs2 = 0;
-        d.imm = static_cast<int32_t>(bits(instr, 31, 20));
-        d.funct3 = bits(instr, 14, 12);
+        d.imm = 0;
+        d.funct3 = 0;
         d.funct7 = 0;
         
         uint8_t op = bits(instr, 6, 0);
+        uint8_t funct3 = bits(instr, 14, 12);
         
-        if (op == opcode::MISC_MEM && d.funct3 == funct3::FENCE_I) {
+        // FENCE.I ignores rd, rs1, and imm per the specification, so they
+        // remain 0 in DecodedInstr.
+        if (op == opcode::MISC_MEM && funct3 == funct3::FENCE_I) {
             d.type = InstrType::FENCE_I;
+            d.funct3 = funct3;
         }
         
         return d;

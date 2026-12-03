@@ -5320,9 +5320,21 @@ static void test_priv_csr_zc_edge_cases() {
             CHECK(r.decoded == expected);
         };
 
-        // RV32I (SLLI -> shamt in imm)
+        // RV32I: U/J/B/S/I/shift-imm/FENCE/SYSTEM all zero non-applicable fields
+        check_cpu_decode(rv32i::opgen::encode_u_type(0xABCDE000u, 7, 0b0110111),
+                         7, 0, 0, static_cast<int32_t>(0xABCDE000u), 0, 0);          // LUI
+        check_cpu_decode(rv32i::opgen::encode_j_type(0x124u, 1, 0b1101111),
+                         1, 0, 0, 0x124, 0, 0);                                       // JAL
+        check_cpu_decode(rv32i::opgen::encode_b_type(static_cast<uint32_t>(-16), 5, 4, 0b000, 0b1100011),
+                         0, 4, 5, -16, 0b000, 0);                                     // BEQ (rd=0, f7=0)
+        check_cpu_decode(rv32i::opgen::encode_s_type(static_cast<uint32_t>(-12), 6, 4, 0b010, 0b0100011),
+                         0, 4, 6, -12, 0b010, 0);                                     // SW  (rd=0, f7=0)
+        check_cpu_decode(rv32i::opgen::encode_i_type(static_cast<uint32_t>(-5), 4, 0b000, 3, 0b0010011),
+                         3, 4, 0, -5, 0b000, 0);                                      // ADDI (rs2=0, f7=0)
         check_cpu_decode(rv32i::opgen::encode_i_type(13u, 5, 0b001, 6, 0b0010011),
-                         6, 5, 13, 13, 0b001, 0b0000000);
+                         6, 5, 0, 13, 0b001, 0b0000000);                              // SLLI (rs2=0, shamt in imm)
+        check_cpu_decode(0x0FF0000Fu, 0, 0, 0, 0, 0, 0);                              // FENCE
+        check_cpu_decode(0x10500073u, 0, 0, 0, 0, 0, 0);                              // WFI
         // RV32M (imm == 0)
         check_cpu_decode(rv32m::encode::mul(3, 4, 5), 3, 4, 5, 0, 0b000, 0b0000001);
         // RV32A (imm == 0, funct7 = funct5|aq|rl)
@@ -5331,24 +5343,26 @@ static void test_priv_csr_zc_edge_cases() {
         // RV32C (funct3/funct7 == 0, C.SLLI shamt in imm)
         check_cpu_decode(static_cast<uint16_t>((7u << 7) | (9u << 2) | 0b10),
                          7, 7, 0, 9, 0, 0);
-        // RV32F (FLW offset in imm)
-        check_cpu_decode(rv32f::encode::flw(2, 4, -8),
-                         2, 4, (static_cast<uint32_t>(-8) & 0x1Fu), -8, 0b010,
-                         (static_cast<uint32_t>(-8) >> 5) & 0x7Fu);
+        // RV32F (FLW: rs2=0, f7=0; FSW: rd=0, f7=0; FCVT.WU.S: rs2=0)
+        check_cpu_decode(rv32f::encode::flw(2, 4, -8), 2, 4, 0, -8, 0b010, 0);
+        check_cpu_decode(rv32f::encode::fsw(6, 4, -12), 0, 4, 6, -12, 0b010, 0);
+        check_cpu_decode(rv32f::encode::fcvt_wu_s(3, 5, 0b001), 3, 5, 0, 0, 0b001, 0b1100000);
         // RV32FC (C.FLW offset in imm, funct3/funct7 == 0)
         check_cpu_decode(rv32fc::encode::c_flw(9, 10, 12), 9, 10, 0, 12, 0, 0);
         // Zicsr (csr address in imm, rs2/funct7 == 0)
         check_cpu_decode(zicsr::encode::csrrw(3, zicsr::csr_addr::MSCRATCH, 4),
                          3, 4, 0, 0x340, 0b001, 0);
-        // Zifencei (rs2/funct7 == 0, funct3 == 001)
-        check_cpu_decode(zifencei::encode::fence_i(), 0, 0, 0, 0, 0b001, 0);
+        // Zifencei (ignored rd/rs1/imm all zeroed even on non-canonical encoding)
+        check_cpu_decode(0x1234150Fu, 0, 0, 0, 0, 0b001, 0);
         // Zba (imm == 0)
         check_cpu_decode(zba::encode::sh2add(3, 4, 5), 3, 4, 5, 0, 0b100, 0b0010000);
-        // Zbb (RORI shamt in imm)
-        check_cpu_decode(zbb::encode::rori(3, 4, 17), 3, 4, 17, 17, 0b101, 0b0110000);
-        // Zbs (BSETI shamt in imm; BSET imm == 0)
-        check_cpu_decode(zbs::encode::bseti(3, 4, 21), 3, 4, 21, 21, 0b001, 0b0010100);
-        check_cpu_decode(zbs::encode::bset(3, 4, 5),   3, 4, 5,  0,  0b001, 0b0010100);
+        // Zbb (RORI: rs2=0, shamt in imm; unary CTZ/REV8: rs2=0, imm=0)
+        check_cpu_decode(zbb::encode::rori(3, 4, 17), 3, 4, 0, 17, 0b101, 0b0110000);
+        check_cpu_decode(zbb::encode::ctz(3, 4),      3, 4, 0, 0,  0b001, 0b0110000);
+        check_cpu_decode(zbb::encode::rev8(3, 4),     3, 4, 0, 0,  0b101, 0b0110100);
+        // Zbs (BSETI: rs2=0, shamt in imm; BSET: imm == 0)
+        check_cpu_decode(zbs::encode::bseti(3, 4, 21), 3, 4, 0, 21, 0b001, 0b0010100);
+        check_cpu_decode(zbs::encode::bset(3, 4, 5),   3, 4, 5, 0,  0b001, 0b0010100);
         // Zicond (imm == 0)
         check_cpu_decode(zicond::encode::czero_eqz(3, 4, 5), 3, 4, 5, 0, 0b101, 0b0000111);
         // Zcb (C.LBU uimm in imm, funct3/funct7 == 0)
@@ -5359,10 +5373,14 @@ static void test_priv_csr_zc_edge_cases() {
         // Zcmt (index in imm, rd = ra for cm.jalt / 0 for cm.jt)
         check_cpu_decode(zcmt::encode::cm_jt(5),    0, 0, 0, 5,  0, 0);
         check_cpu_decode(zcmt::encode::cm_jalt(40), 1, 0, 0, 40, 0, 0);
-        // Illegal encoding -> all-zero DecodedInstr
+        // Illegal encoding -> all-zero DecodedInstr (both via CPU and standalone)
         DecodedInstr zero{};
         CHECK(sys.cpu.decode(0xFFFFFFFFu) == zero);
         CHECK(sys.cpu.decode(0x0000u) == zero);
+        CHECK(DecodedInstr::from(rv32i::Decoder().decode(0xFFFFFFFFu)) == zero);
+        CHECK(DecodedInstr::from(rv32f::Decoder().decode(0xFFFFFFFFu)) == zero);
+        CHECK(DecodedInstr::from(zbb::Decoder().decode(0xFFFFFFFFu)) == zero);
+        CHECK(DecodedInstr::from(zbs::Decoder().decode(0xFFFFFFFFu)) == zero);
         PASS();
     }
 }

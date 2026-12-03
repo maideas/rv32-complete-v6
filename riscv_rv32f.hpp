@@ -951,30 +951,41 @@ public:
         DecodedInstr d;
         d.raw = instr;
         d.type = InstrType::ILLEGAL;
-        
-        d.rd = bits(instr, 11, 7);
-        d.rs1 = bits(instr, 19, 15);
-        d.rs2 = bits(instr, 24, 20);
-        d.rs3 = bits(instr, 31, 27);
-        d.rm = bits(instr, 14, 12);
-        d.funct7 = bits(instr, 31, 25);
-        d.funct3 = bits(instr, 14, 12);
+        d.rd = 0;
+        d.rs1 = 0;
+        d.rs2 = 0;
+        d.rs3 = 0;
+        d.rm = 0;
         d.imm = 0;
+        d.funct3 = 0;
+        d.funct7 = 0;
         
         uint8_t op = bits(instr, 6, 0);
+        uint8_t rd = bits(instr, 11, 7);
+        uint8_t rs1 = bits(instr, 19, 15);
+        uint8_t rs2 = bits(instr, 24, 20);
+        uint8_t rs3 = bits(instr, 31, 27);
+        uint8_t funct3 = bits(instr, 14, 12);
+        uint8_t funct7 = bits(instr, 31, 25);
         
         switch (op) {
             case opcode::LOAD_FP:
-                if (d.funct3 == funct3::W) {
+                if (funct3 == funct3::W) {
                     d.type = InstrType::FLW;
+                    d.rd = rd;
+                    d.rs1 = rs1;
+                    d.funct3 = funct3;
                     // 12-bit immediate: sign bit is at position 11
                     d.imm = sign_extend(bits(instr, 31, 20), 11);
                 }
                 break;
                 
             case opcode::STORE_FP:
-                if (d.funct3 == funct3::W) {
+                if (funct3 == funct3::W) {
                     d.type = InstrType::FSW;
+                    d.rs1 = rs1;
+                    d.rs2 = rs2;
+                    d.funct3 = funct3;
                     // 12-bit immediate: sign bit is at position 11
                     d.imm = sign_extend(
                         (bits(instr, 31, 25) << 5) | bits(instr, 11, 7), 11);
@@ -983,30 +994,64 @@ public:
                 
             case opcode::MADD: {
                 uint8_t fmt = bits(instr, 26, 25);
-                if (fmt == 0b00) d.type = InstrType::FMADD_S;
+                if (fmt == 0b00) {
+                    d.type = InstrType::FMADD_S;
+                    d.rd = rd; d.rs1 = rs1; d.rs2 = rs2; d.rs3 = rs3;
+                    d.rm = funct3; d.funct3 = funct3; d.funct7 = funct7;
+                }
                 break;
             }
                 
             case opcode::MSUB: {
                 uint8_t fmt = bits(instr, 26, 25);
-                if (fmt == 0b00) d.type = InstrType::FMSUB_S;
+                if (fmt == 0b00) {
+                    d.type = InstrType::FMSUB_S;
+                    d.rd = rd; d.rs1 = rs1; d.rs2 = rs2; d.rs3 = rs3;
+                    d.rm = funct3; d.funct3 = funct3; d.funct7 = funct7;
+                }
                 break;
             }
                 
             case opcode::NMSUB: {
                 uint8_t fmt = bits(instr, 26, 25);
-                if (fmt == 0b00) d.type = InstrType::FNMSUB_S;
+                if (fmt == 0b00) {
+                    d.type = InstrType::FNMSUB_S;
+                    d.rd = rd; d.rs1 = rs1; d.rs2 = rs2; d.rs3 = rs3;
+                    d.rm = funct3; d.funct3 = funct3; d.funct7 = funct7;
+                }
                 break;
             }
                 
             case opcode::NMADD: {
                 uint8_t fmt = bits(instr, 26, 25);
-                if (fmt == 0b00) d.type = InstrType::FNMADD_S;
+                if (fmt == 0b00) {
+                    d.type = InstrType::FNMADD_S;
+                    d.rd = rd; d.rs1 = rs1; d.rs2 = rs2; d.rs3 = rs3;
+                    d.rm = funct3; d.funct3 = funct3; d.funct7 = funct7;
+                }
                 break;
             }
                 
             case opcode::OP_FP:
+                d.rd = rd;
+                d.rs1 = rs1;
+                d.rs2 = rs2;
+                d.rm = funct3;
+                d.funct3 = funct3;
+                d.funct7 = funct7;
                 decode_op_fp(d);
+                // Clear rs2 on unary OP-FP ops where bits[24:20] are a
+                // sub-opcode selector rather than a source register.
+                if (d.type == InstrType::FSQRT_S ||
+                    d.type == InstrType::FCVT_W_S ||
+                    d.type == InstrType::FCVT_WU_S ||
+                    d.type == InstrType::FCVT_S_W ||
+                    d.type == InstrType::FCVT_S_WU ||
+                    d.type == InstrType::FMV_X_W ||
+                    d.type == InstrType::FMV_W_X ||
+                    d.type == InstrType::FCLASS_S) {
+                    d.rs2 = 0;
+                }
                 break;
         }
         
@@ -1015,6 +1060,11 @@ public:
         // frm at execution time).
         if (uses_rm(d.type) && (d.rm == 0b101 || d.rm == 0b110)) {
             d.type = InstrType::ILLEGAL;
+        }
+        
+        if (d.type == InstrType::ILLEGAL) {
+            d.rd = 0; d.rs1 = 0; d.rs2 = 0; d.rs3 = 0;
+            d.rm = 0; d.imm = 0; d.funct3 = 0; d.funct7 = 0;
         }
         
         return d;

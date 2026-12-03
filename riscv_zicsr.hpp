@@ -769,19 +769,20 @@ public:
     DecodedCSRInstr decode(uint32_t instr) const {
         DecodedCSRInstr d;
         d.raw = instr;
-        d.rd = bits(instr, 11, 7);
-        d.rs1 = bits(instr, 19, 15);
+        d.rd = 0;
+        d.rs1 = 0;
         d.rs2 = 0;
-        d.csr = bits(instr, 31, 20);
-        d.imm = static_cast<int32_t>(d.csr);
-        d.funct3 = bits(instr, 14, 12);
+        d.csr = 0;
+        d.imm = 0;
+        d.funct3 = 0;
         d.funct7 = 0;
         d.type = CSRInstrType::ILLEGAL;
         
         uint8_t op = bits(instr, 6, 0);
+        uint8_t f3 = bits(instr, 14, 12);
         if (op != opcode::SYSTEM) return d;
         
-        switch (d.funct3) {
+        switch (f3) {
             case funct3::CSRRW:  d.type = CSRInstrType::CSRRW;  break;
             case funct3::CSRRS:  d.type = CSRInstrType::CSRRS;  break;
             case funct3::CSRRC:  d.type = CSRInstrType::CSRRC;  break;
@@ -789,6 +790,13 @@ public:
             case funct3::CSRRSI: d.type = CSRInstrType::CSRRSI; break;
             case funct3::CSRRCI: d.type = CSRInstrType::CSRRCI; break;
             default: break;
+        }
+        if (d.type != CSRInstrType::ILLEGAL) {
+            d.rd = bits(instr, 11, 7);
+            d.rs1 = bits(instr, 19, 15);
+            d.csr = bits(instr, 31, 20);
+            d.imm = static_cast<int32_t>(d.csr);
+            d.funct3 = f3;
         }
         return d;
     }

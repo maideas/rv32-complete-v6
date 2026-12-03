@@ -164,21 +164,50 @@ public:
         DecodedInstr d;
         d.raw = instr;
         d.type = InstrType::ILLEGAL;
-        d.rd = bits(instr, 11, 7);
-        d.rs1 = bits(instr, 19, 15);
-        d.rs2 = bits(instr, 24, 20);
+        d.rd = 0;
+        d.rs1 = 0;
+        d.rs2 = 0;
         d.imm = 0;
-        d.funct3 = bits(instr, 14, 12);
-        d.funct7 = bits(instr, 31, 25);
-        d.shamt = bits(instr, 24, 20);
+        d.funct3 = 0;
+        d.funct7 = 0;
+        d.shamt = 0;
         
         uint8_t op = bits(instr, 6, 0);
+        uint8_t rd = bits(instr, 11, 7);
+        uint8_t rs1 = bits(instr, 19, 15);
+        uint8_t rs2 = bits(instr, 24, 20);
+        uint8_t funct3 = bits(instr, 14, 12);
+        uint8_t funct7 = bits(instr, 31, 25);
         uint16_t funct12 = bits(instr, 31, 20);
         
         if (op == opcode::OP) {
-            decode_r_type(d, d.funct3, d.funct7);
+            d.rs2 = rs2;
+            decode_r_type(d, funct3, funct7);
+            if (d.type != InstrType::ILLEGAL) {
+                d.rd = rd;
+                d.rs1 = rs1;
+                d.funct3 = funct3;
+                d.funct7 = funct7;
+                if (d.type == InstrType::ZEXT_H) d.rs2 = 0;
+            } else {
+                d.rs2 = 0;
+            }
         } else if (op == opcode::OP_IMM) {
-            decode_i_type(d, d.funct3, d.funct7, funct12);
+            d.rs2 = rs2;
+            d.shamt = rs2;
+            decode_i_type(d, funct3, funct7, funct12);
+            if (d.type != InstrType::ILLEGAL) {
+                d.rd = rd;
+                d.rs1 = rs1;
+                d.rs2 = 0;   // bits[24:20] is shamt (in imm) or sub-opcode selector
+                d.funct3 = funct3;
+                d.funct7 = funct7;
+                if (d.type != InstrType::RORI) d.shamt = 0;
+            } else {
+                d.rs2 = 0;
+                d.shamt = 0;
+                d.imm = 0;
+            }
         }
         
         return d;

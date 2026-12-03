@@ -100,21 +100,30 @@ public:
         DecodedInstr d;
         d.raw = instr;
         d.type = InstrType::ILLEGAL;
-        d.rd = bits(instr, 11, 7);
-        d.rs1 = bits(instr, 19, 15);
-        d.rs2 = bits(instr, 24, 20);
+        d.rd = 0;
+        d.rs1 = 0;
+        d.rs2 = 0;
         d.imm = 0;
-        d.funct3 = bits(instr, 14, 12);
-        d.funct7 = bits(instr, 31, 25);
+        d.funct3 = 0;
+        d.funct7 = 0;
         
         uint8_t op = bits(instr, 6, 0);
+        uint8_t f3 = bits(instr, 14, 12);
+        uint8_t f7 = bits(instr, 31, 25);
         
-        if (op == opcode::OP && d.funct7 == funct7::SHADD) {
-            switch (d.funct3) {
+        if (op == opcode::OP && f7 == funct7::SHADD) {
+            switch (f3) {
                 case funct3::SH1ADD: d.type = InstrType::SH1ADD; break;
                 case funct3::SH2ADD: d.type = InstrType::SH2ADD; break;
                 case funct3::SH3ADD: d.type = InstrType::SH3ADD; break;
             }
+        }
+        if (d.type != InstrType::ILLEGAL) {
+            d.rd = bits(instr, 11, 7);
+            d.rs1 = bits(instr, 19, 15);
+            d.rs2 = bits(instr, 24, 20);
+            d.funct3 = f3;
+            d.funct7 = f7;
         }
         
         return d;

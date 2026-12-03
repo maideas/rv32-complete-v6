@@ -87,20 +87,22 @@ public:
     DecodedInstr decode(uint32_t instr) const {
         DecodedInstr d;
         d.raw = instr;
-        d.rd = bits(instr, 11, 7);
-        d.rs1 = bits(instr, 19, 15);
-        d.rs2 = bits(instr, 24, 20);
+        d.rd = 0;
+        d.rs1 = 0;
+        d.rs2 = 0;
         d.imm = 0;
-        d.funct3 = bits(instr, 14, 12);
-        d.funct7 = bits(instr, 31, 25);
+        d.funct3 = 0;
+        d.funct7 = 0;
         d.type = InstrType::ILLEGAL;
         
         uint8_t op = bits(instr, 6, 0);
-        if (op != opcode::OP || d.funct7 != funct7::MULDIV) {
+        uint8_t f3 = bits(instr, 14, 12);
+        uint8_t f7 = bits(instr, 31, 25);
+        if (op != opcode::OP || f7 != funct7::MULDIV) {
             return d;
         }
         
-        switch (d.funct3) {
+        switch (f3) {
             case funct3::MUL:    d.type = InstrType::MUL;    break;
             case funct3::MULH:   d.type = InstrType::MULH;   break;
             case funct3::MULHSU: d.type = InstrType::MULHSU; break;
@@ -109,6 +111,13 @@ public:
             case funct3::DIVU:   d.type = InstrType::DIVU;   break;
             case funct3::REM:    d.type = InstrType::REM;    break;
             case funct3::REMU:   d.type = InstrType::REMU;   break;
+        }
+        if (d.type != InstrType::ILLEGAL) {
+            d.rd = bits(instr, 11, 7);
+            d.rs1 = bits(instr, 19, 15);
+            d.rs2 = bits(instr, 24, 20);
+            d.funct3 = f3;
+            d.funct7 = f7;
         }
         
         return d;

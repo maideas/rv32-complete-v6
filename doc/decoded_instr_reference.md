@@ -28,15 +28,24 @@ struct DecodedInstr {
 
 Conventions:
 
-- Fields not applicable to an extension or instruction are set to `0`.
+- Every field not applicable to a given instruction format is set to `0`
+  (no raw bit-slices from immediates or sub-opcode selectors leak into
+  unused `rd`/`rs1`/`rs2`/`funct3`/`funct7` fields):
+  - **U-type / J-type (`LUI`, `AUIPC`, `JAL`)**: `rs1 = rs2 = funct3 = funct7 = 0`.
+  - **I-type ALU / Load / JALR / `FLW`**: `rs2 = funct7 = 0`.
+  - **Shift-/bit-immediate I-type (`SLLI`, `SRLI`, `SRAI`, `RORI`, `BSETI`, `BCLRI`, `BINVI`, `BEXTI`)**: `rs2 = 0` (`shamt` is in `imm`; `funct7` is kept).
+  - **Unary ops (`CLZ`, `CTZ`, `CPOP`, `SEXT.B/H`, `ZEXT.H`, `ORC.B`, `REV8`, `FSQRT.S`, `FCVT.*`, `FMV.*`, `FCLASS.S`)**: `rs2 = 0`.
+  - **S-type / B-type (`SB`/`SH`/`SW`/`FSW`, `BEQ`–`BGEU`)**: `rd = funct7 = 0`.
+  - **`FENCE` / `ECALL` / `EBREAK` / `MRET` / `SRET` / `WFI`**: all 6 fields `0` (`SFENCE.VMA` sets `rs1`, `rs2`, `funct7 = 0x09`).
+  - **`FENCE.I`**: `rd = rs1 = rs2 = imm = funct7 = 0`, `funct3 = 0b001` (ignored encoding fields are zeroed).
 - Immediate-like operands produced by an extension (signed/unsigned
   immediates, shift amounts `shamt`, 12-bit CSR addresses, Zcmp signed
   stack adjustments, and Zcmt jump-table indices) are assigned to `imm`.
 - Extension-specific fields (`uimm`, `shamt`, `csr`, `rs3`, `rm`, `aq`,
   `rl`, `funct5`, `rlist`, `spimm`, `r1s`, `r2s`, `index`, `format`,
   `raw`, `type`) remain available on each extension's own `DecodedInstr`.
-- Illegal encodings produce an all-zero `riscv::DecodedInstr{}` at the
-  CPU level.
+- Illegal encodings produce an all-zero `DecodedInstr` both at the CPU
+  level and when calling any standalone extension decoder.
 
 ## Accessing `DecodedInstr` from `riscv_cpu.hpp`
 
@@ -65,17 +74,17 @@ dependency on C and Zicsr). On interrupts or fetch faults,
 
 | Extension | Header | `rd` / `rs1` / `rs2` | `imm` | `funct3` / `funct7` |
 |---|---|---|---|---|
-| **RV32I** | [`riscv_rv32i.hpp`](../riscv_rv32i.hpp) | Standard fields | Decoded immediate (`shamt` for `SLLI`/`SRLI`/`SRAI`; `0` for R-type and `FENCE`) | Standard fields |
+| **RV32I** | [`riscv_rv32i.hpp`](../riscv_rv32i.hpp) | Format-valid registers only (`0` if unused) | Decoded immediate (`shamt` for `SLLI`/`SRLI`/`SRAI`; `0` for R-type, `FENCE`, `SYSTEM`) | `funct3` where defined (`0` for U/J/SYSTEM); `funct7` for R-type, shifts, `SFENCE.VMA` (`0` otherwise) |
 | **RV32M** | [`riscv_rv32m.hpp`](../riscv_rv32m.hpp) | Standard fields | `0` | Standard fields |
-| **RV32A** | [`riscv_rv32a.hpp`](../riscv_rv32a.hpp) | Standard fields | `0` | `funct3`, `funct7 = (funct5 << 2) \| (aq << 1) \| rl` |
+| **RV32A** | [`riscv_rv32a.hpp`](../riscv_rv32a.hpp) | Standard fields (`rs2=0` for `LR.W`) | `0` | `funct3`, `funct7 = (funct5 << 2) \| (aq << 1) \| rl` |
 | **RV32C** | [`riscv_rv32c.hpp`](../riscv_rv32c.hpp) | Decoded registers (`0` if unused; `rd=1` for `C.JAL`, `rs1=2` for SP-relative) | Decoded immediate (`shamt` for `C.SLLI`/`C.SRLI`/`C.SRAI`) | `0` / `0` |
-| **RV32F** | [`riscv_rv32f.hpp`](../riscv_rv32f.hpp) | Standard fields | Sign-extended offset for `FLW`/`FSW`; `0` otherwise | Standard fields (`funct3 == rm`, `funct7[6:2] == rs3` for FMA) |
+| **RV32F** | [`riscv_rv32f.hpp`](../riscv_rv32f.hpp) | Format-valid registers only (`rs2=0` on `FLW` and unary ops; `rd=0` on `FSW`) | Sign-extended offset for `FLW`/`FSW`; `0` otherwise | `funct3` (`== rm` when applicable); `funct7` for OP-FP/FMA (`0` for `FLW`/`FSW`) |
 | **RV32FC (Zcf)** | [`riscv_rv32fc.hpp`](../riscv_rv32fc.hpp) | Decoded registers (`rs1=2` for `C.FLWSP`/`C.FSWSP`, `0` if unused) | Mirrors `uimm` | `0` / `0` |
 | **Zicsr** | [`riscv_zicsr.hpp`](../riscv_zicsr.hpp) | `rd`, `rs1` (`uimm` for immediate forms), `rs2 = 0` | 12-bit CSR address (mirrors `csr`) | `funct3`, `funct7 = 0` |
-| **Zifencei** | [`riscv_zifencei.hpp`](../riscv_zifencei.hpp) | `rd`, `rs1`, `rs2 = 0` | 12-bit `imm` (`bits[31:20]`) | `funct3`, `funct7 = 0` |
+| **Zifencei** | [`riscv_zifencei.hpp`](../riscv_zifencei.hpp) | `0` / `0` / `0` (ignored fields zeroed) | `0` (ignored field zeroed) | `funct3 = 0b001`, `funct7 = 0` |
 | **Zba** | [`riscv_zba.hpp`](../riscv_zba.hpp) | Standard fields | `0` | Standard fields |
-| **Zbb** | [`riscv_zbb.hpp`](../riscv_zbb.hpp) | Standard fields | `shamt` for `RORI`; `0` otherwise | Standard fields |
-| **Zbs** | [`riscv_zbs.hpp`](../riscv_zbs.hpp) | Standard fields | `shamt` for `BSETI`/`BCLRI`/`BINVI`/`BEXTI`; `0` otherwise | Standard fields |
+| **Zbb** | [`riscv_zbb.hpp`](../riscv_zbb.hpp) | Format-valid registers (`rs2 = 0` for `RORI`, `ZEXT.H`, and unary I-type ops) | `shamt` for `RORI`; `0` otherwise | Standard fields |
+| **Zbs** | [`riscv_zbs.hpp`](../riscv_zbs.hpp) | Format-valid registers (`rs2 = 0` for `BSETI`/`BCLRI`/`BINVI`/`BEXTI`) | `shamt` for `BSETI`/`BCLRI`/`BINVI`/`BEXTI`; `0` otherwise | Standard fields |
 | **Zicond** | [`riscv_zicond.hpp`](../riscv_zicond.hpp) | Standard fields | `0` | Standard fields |
 | **Zcb** | [`riscv_zcb.hpp`](../riscv_zcb.hpp) | Decoded registers (`0` if unused) | Mirrors `uimm` for loads/stores; `0` otherwise | `0` / `0` |
 | **Zcmp** | [`riscv_zcmp.hpp`](../riscv_zcmp.hpp) | Push/pop: `rd=2`, `rs1=2`, `rs2=0`; `CM.MVSA01`: `rd=r1s'`, `rs1=10`, `rs2=11`; `CM.MVA01S`: `rd=10`, `rs1=r1s'`, `rs2=r2s'` | `-stack_adj` (`CM.PUSH`) / `+stack_adj` (`CM.POP*`); `0` for moves | `0` / `0` |

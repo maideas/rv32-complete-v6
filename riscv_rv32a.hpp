@@ -199,6 +199,10 @@ public:
         if (d.type == InstrType::LR_W && d.rs2 != 0) {
             d.type = InstrType::ILLEGAL;
         }
+        if (d.type == InstrType::ILLEGAL) {
+            d.rd = 0; d.rs1 = 0; d.rs2 = 0; d.imm = 0;
+            d.funct3 = 0; d.funct7 = 0; d.funct5 = 0; d.aq = false; d.rl = false;
+        }
         
         return d;
     }
