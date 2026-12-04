@@ -34,7 +34,7 @@ Conventions:
   - **U-type / J-type (`LUI`, `AUIPC`, `JAL`)**: `rs1 = rs2 = funct3 = funct7 = 0`.
   - **I-type ALU / Load / JALR / `FLW`**: `rs2 = funct7 = 0`.
   - **Shift-/bit-immediate I-type (`SLLI`, `SRLI`, `SRAI`, `RORI`, `BSETI`, `BCLRI`, `BINVI`, `BEXTI`)**: `rs2 = 0` (`shamt` is in `imm`; `funct7` is kept).
-  - **Unary ops (`CLZ`, `CTZ`, `CPOP`, `SEXT.B/H`, `ZEXT.H`, `ORC.B`, `REV8`, `FSQRT.S`, `FCVT.*`, `FMV.*`, `FCLASS.S`)**: `rs2 = 0`.
+  - **Unary ops (`CLZ`, `CTZ`, `CPOP`, `SEXT.B/H`, `ZEXT.H`, `ORC.B`, `REV8`, `FSQRT.S`, `FCVT.*`, `FMV.*`, `FCLASS.S`)**: `rs2 = 0` (Zbb `OP-IMM` unary ops place their 5-bit `bits[24:20]` sub-opcode selector in `imm`).
   - **S-type / B-type (`SB`/`SH`/`SW`/`FSW`, `BEQ`–`BGEU`)**: `rd = funct7 = 0`.
   - **`FENCE` / `ECALL` / `EBREAK` / `MRET` / `SRET` / `WFI`**: all 6 fields `0` (`SFENCE.VMA` sets `rs1`, `rs2`, `funct7 = 0x09`).
   - **`FENCE.I`**: `rd = rs1 = rs2 = imm = funct7 = 0`, `funct3 = 0b001` (ignored encoding fields are zeroed).
@@ -83,7 +83,7 @@ dependency on C and Zicsr). On interrupts or fetch faults,
 | **Zicsr** | [`riscv_zicsr.hpp`](../riscv_zicsr.hpp) | `rd`, `rs1` (`uimm` for immediate forms), `rs2 = 0` | 12-bit CSR address (mirrors `csr`) | `funct3`, `funct7 = 0` |
 | **Zifencei** | [`riscv_zifencei.hpp`](../riscv_zifencei.hpp) | `0` / `0` / `0` (ignored fields zeroed) | `0` (ignored field zeroed) | `funct3 = 0b001`, `funct7 = 0` |
 | **Zba** | [`riscv_zba.hpp`](../riscv_zba.hpp) | Standard fields | `0` | Standard fields |
-| **Zbb** | [`riscv_zbb.hpp`](../riscv_zbb.hpp) | Format-valid registers (`rs2 = 0` for `RORI`, `ZEXT.H`, and unary I-type ops) | `shamt` for `RORI`; `0` otherwise | Standard fields |
+| **Zbb** | [`riscv_zbb.hpp`](../riscv_zbb.hpp) | Format-valid registers (`rs2 = 0` for `RORI`, `ZEXT.H`, and unary I-type ops) | 5-bit `bits[24:20]` for `OP-IMM` ops (`shamt` for `RORI`, sub-opcode selector for `CLZ`/`CTZ`/`CPOP`/`SEXT.B`/`SEXT.H`/`ORC.B`/`REV8`); `0` for R-type | Standard fields |
 | **Zbs** | [`riscv_zbs.hpp`](../riscv_zbs.hpp) | Format-valid registers (`rs2 = 0` for `BSETI`/`BCLRI`/`BINVI`/`BEXTI`) | `shamt` for `BSETI`/`BCLRI`/`BINVI`/`BEXTI`; `0` otherwise | Standard fields |
 | **Zicond** | [`riscv_zicond.hpp`](../riscv_zicond.hpp) | Standard fields | `0` | Standard fields |
 | **Zcb** | [`riscv_zcb.hpp`](../riscv_zcb.hpp) | Decoded registers (`0` if unused) | Mirrors `uimm` for loads/stores; `0` otherwise | `0` / `0` |

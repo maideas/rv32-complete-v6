@@ -91,7 +91,7 @@ struct DecodedInstr {
     uint8_t rd;
     uint8_t rs1;
     uint8_t rs2;        // 0 for RORI, ZEXT.H, and unary I-type ops
-    int32_t imm;        // Shift amount for RORI (0 otherwise)
+    int32_t imm;        // 5-bit bits[24:20] for OP-IMM ops (shamt for RORI, selector for unary ops); 0 for R-type
     uint8_t funct3;
     uint8_t funct7;
     uint8_t shamt;      // Shift amount for RORI
@@ -199,7 +199,8 @@ public:
             if (d.type != InstrType::ILLEGAL) {
                 d.rd = rd;
                 d.rs1 = rs1;
-                d.rs2 = 0;   // bits[24:20] is shamt (in imm) or sub-opcode selector
+                d.rs2 = 0;   // bits[24:20] is exposed in imm (shamt or sub-opcode selector)
+                d.imm = static_cast<int32_t>(rs2);
                 d.funct3 = funct3;
                 d.funct7 = funct7;
                 if (d.type != InstrType::RORI) d.shamt = 0;
@@ -260,7 +261,6 @@ private:
         // RORI
         else if (funct3 == 0b101 && funct7 == funct7::RORI) {
             d.type = InstrType::RORI;
-            d.imm = static_cast<int32_t>(d.shamt);
         }
         // ORC.B
         else if (funct3 == 0b101 && funct12 == 0b001010000111) {

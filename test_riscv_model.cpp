@@ -5356,10 +5356,17 @@ static void test_priv_csr_zc_edge_cases() {
         check_cpu_decode(0x1234150Fu, 0, 0, 0, 0, 0b001, 0);
         // Zba (imm == 0)
         check_cpu_decode(zba::encode::sh2add(3, 4, 5), 3, 4, 5, 0, 0b100, 0b0010000);
-        // Zbb (RORI: rs2=0, shamt in imm; unary CTZ/REV8: rs2=0, imm=0)
+        // Zbb (OP-IMM: rs2=0, 5-bit bits[24:20] in imm; R-type: imm=0, ZEXT.H rs2=0)
         check_cpu_decode(zbb::encode::rori(3, 4, 17), 3, 4, 0, 17, 0b101, 0b0110000);
-        check_cpu_decode(zbb::encode::ctz(3, 4),      3, 4, 0, 0,  0b001, 0b0110000);
-        check_cpu_decode(zbb::encode::rev8(3, 4),     3, 4, 0, 0,  0b101, 0b0110100);
+        check_cpu_decode(zbb::encode::clz(3, 4),      3, 4, 0, 0,  0b001, 0b0110000);
+        check_cpu_decode(zbb::encode::ctz(3, 4),      3, 4, 0, 1,  0b001, 0b0110000);
+        check_cpu_decode(zbb::encode::cpop(3, 4),     3, 4, 0, 2,  0b001, 0b0110000);
+        check_cpu_decode(zbb::encode::sext_b(3, 4),   3, 4, 0, 4,  0b001, 0b0110000);
+        check_cpu_decode(zbb::encode::sext_h(3, 4),   3, 4, 0, 5,  0b001, 0b0110000);
+        check_cpu_decode(zbb::encode::orc_b(3, 4),    3, 4, 0, 7,  0b101, 0b0010100);
+        check_cpu_decode(zbb::encode::rev8(3, 4),     3, 4, 0, 24, 0b101, 0b0110100);
+        check_cpu_decode(zbb::encode::andn(3, 4, 5),  3, 4, 5, 0,  0b111, 0b0100000);
+        check_cpu_decode(zbb::encode::zext_h(3, 4),   3, 4, 0, 0,  0b100, 0b0000100);
         // Zbs (BSETI: rs2=0, shamt in imm; BSET: imm == 0)
         check_cpu_decode(zbs::encode::bseti(3, 4, 21), 3, 4, 0, 21, 0b001, 0b0010100);
         check_cpu_decode(zbs::encode::bset(3, 4, 5),   3, 4, 5, 0,  0b001, 0b0010100);
@@ -5395,6 +5402,7 @@ static void test_priv_csr_zc_edge_cases() {
         CHECK(DecodedInstr::from(zifencei::Decoder().decode(0xFFFFFFFFu)) == zero);
         CHECK(DecodedInstr::from(zba::Decoder().decode(0xFFFFFFFFu)) == zero);
         CHECK(DecodedInstr::from(zbb::Decoder().decode(0xFFFFFFFFu)) == zero);
+        CHECK(DecodedInstr::from(zbb::Decoder().decode(0x60321193u)) == zero);
         CHECK(DecodedInstr::from(zbs::Decoder().decode(0xFFFFFFFFu)) == zero);
         CHECK(DecodedInstr::from(zicond::Decoder().decode(0xFFFFFFFFu)) == zero);
         // Zcb: RV64 C.ZEXT.W slot (bits[4:2]=100) and Zbb-gated C.SEXT.B when Zbb off
